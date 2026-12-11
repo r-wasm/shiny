@@ -1,14 +1,266 @@
+# shiny 1.16.0
+
+## Changes
+
+* Shiny apps now reject WebSocket connections opened by web pages on other
+  sites, which could previously connect to an app with the visitor's cookies
+  and network access (Cross-Site WebSocket Hijacking). A connection is
+  refused with HTTP 403 when its `Origin` header does not match the host the
+  request was sent to. If an app behind a reverse proxy now loads and then
+  immediately disconnects, the proxy is rewriting the `Host` header: have it
+  forward the original host (as `Host` or `X-Forwarded-Host`), or list the
+  app's public origin in the new `SHINY_WEBSOCKET_ALLOWED_ORIGINS`
+  environment variable (comma-separated). To log such connections instead of
+  refusing them, set the `SHINY_WEBSOCKET_CHECK_ORIGIN` environment variable
+  to `"warn"`; to turn the check off, set it to `"off"`. Apps hosted on Posit
+  products (Posit Connect, Posit Workbench, Posit Cloud, and shinyapps.io)
+  are not affected. Previewing an app in Positron in a browser (outside Posit
+  Workbench) requires Positron 2026.12.0 or later (GHSA-5w32-96cq-2256).
+
+* Busy indicators (`useBusyIndicators()`) are now on by default: an output
+  shows a spinner while it recalculates, and a thin bar pulses at the top of
+  the page while the server is busy with other work. To change how they look
+  (for example, the spinner's type, color, or how long it waits before
+  appearing), use `busyIndicatorOptions()`. To turn them off, put
+  `useBusyIndicators(spinners = FALSE, pulse = FALSE)` anywhere in your app's
+  UI (or set just one of the two to `FALSE`). Apps that already show their own
+  page-level busy indicator (for example, with `shinybusy::add_busy_bar()`)
+  may want to do this to avoid showing two. Apps that serve their own
+  `www/index.html` aren't affected; see `?useBusyIndicators` to turn
+  indicators on there (#4109, #4506).
+
+## New features
+
+* `numericInput()` and `updateNumericInput()` gain a `placeholder` argument,
+  like `textInput()` and `updateTextInput()` (@kaasasolut, #2341, #4501).
+
+## Improvements
+
+* On Posit Connect and shinyapps.io, download links, file uploads, and
+  server-side data for tables and selectize inputs now only work for the
+  logged-in user who owns the session. Another logged-in user who gets hold of
+  one of these links (for example, a copied download URL) can no longer use it
+  (#3748, #3766).
+
+* File input values (`input$<id>$datapath`) now only accept paths to files
+  the session itself wrote, such as uploads and files restored from a
+  bookmark. If a custom input sends a value with an element whose name starts
+  with `datapath`, rename that element (GHSA-23cq-h92g-4c47).
+
+## Bug fixes
+
+* Outputs no longer stay faded out (or, with busy indicators on, show a
+  spinner forever) when the server isn't computing them, such as a plot drawn
+  by ggvis (#4116), an output whose `render*()` is assigned later inside
+  `observeEvent()`, or an output in a tab that hasn't been opened yet. Outputs
+  also show as recalculating while they re-render after a reconnect (#4503).
+
+* With busy indicators on, an output in a hidden tab or panel that hasn't
+  rendered yet, or is waiting to re-render, no longer keeps the page-level
+  busy bar from appearing during a slow action (#4503).
+
+* Busy indicators no longer double up with other packages' loading spinners.
+  Shiny's spinner is now hidden on outputs wrapped in
+  `shinycustomloader::withLoader()`, set up with
+  `shinybusy::add_loading_state()`, or covered by a waiter (for example,
+  `waiter::autoWaiter()`), as it already was inside
+  `shinycssloaders::withSpinner()`. The page-level busy bar is also hidden
+  while any of these show a spinner on a `uiOutput()`, or while
+  `shinycssloaders::showPageSpinner()` is showing (#4508).
+
+* The client error console now stays above fixed dashboard headers, so its
+  title and controls remain visible (#4497).
+
+* `downloadButton()` and `downloadLink()` work again inside widgets that stop
+  click propagation, such as `shinyWidgets::dropdownButton()`. Since shiny
+  1.14.0, clicking them there did nothing (@vedhav, #4474, #4475).
+
+* `fileInput(multiple = TRUE)`'s progress bar no longer jumps back to 0% each
+  time the next file starts uploading (#4493).
+
+* `reactiveFileReader()`, static file serving, and other places where Shiny
+  checks a file's size or modification time no longer emit warnings on
+  Windows with R 4.5.0 or later, where `file.info()` can fail to look up a
+  file's owner (@klin333, #4346).
+
+* `runApp()` no longer uses noticeable CPU while idle when the app, or a
+  package it uses, has scheduled code to run later with `later::later()`,
+  such as a periodic check or a polling loop (#4498).
+
+* `uiOutput()` and `htmlOutput()` now show the busy spinner while they
+  calculate when they're empty (for example, on first render, or after a
+  previous render returned `NULL`), instead of appearing blank. A populated
+  `uiOutput()` still fades in place, with no spinner (#4283, #4505).
+
+* `updateSelectizeInput(server = TRUE)` now restores a bookmarked selection
+  when `selected` is `NULL` and the bookmarked value is one of the `choices`,
+  instead of selecting the first choice (#4495).
+
+* `useBusyIndicators()` no longer makes a compact output (for example, a
+  one-line `textOutput()`) briefly grow to the spinner's size and back on
+  every quick recalculation (#4215, #4504).
+
+# shiny 1.15.0
+
+## New features
+
+* shiny now ships an agent skill in `inst/skills/shiny-for-r/` that follows
+  the [Agent Skills](https://agentskills.io) convention. Installing this skill
+  can be done via `btw::btw_skill_install_package("shiny")`, which can install
+  it for a project (the default) or at the user level (`scope = "user"`).
+  Coding agents that use [btw](https://posit-dev.github.io/btw/) automatically
+  find this skill when shiny is attached (#4427).
+
+## Changes
+
+* `{watcher}` is now a required dependency and is always used for autoreload
+  file watching, so it no longer needs to be installed separately. The old
+  polling-based file watcher is removed (#4403).
+
+* A request to an unknown session method now gets an `Unknown method` error
+  response instead of a `do.call()` error. A websocket message whose `method`
+  is not a single string is now rejected (#4445).
+
+## Improvements
+
+* `ExtendedTask`'s OpenTelemetry "add to queue" log now has its message, and
+  invocations that were queued behind a running one now get their own span
+  (#4448, #4449).
+
+* `runApp()` now prints its `Listening on http://…` message only after the
+  listening socket is bound, so the announced URL always accepts connections
+  (@nbenn, #4400).
+
+* `session$destroy()`'s parameter is now documented as `namespace`, to match
+  its real name (#4419).
+
+* `testServer()` now gives a clear error when a `downloadHandler()`'s
+  `content` writes no file, instead of `could not find function "error"`
+  (#4450).
+
+* `testServer()` now gives a clear error when passed a function that is
+  neither a server nor a module server, instead of
+  `missing value where TRUE/FALSE needed` (#4452).
+
+## Bug fixes
+
+* Closing a session now leaves its reactives readable at their last value, so
+  an `ExtendedTask`, promise, or `later()` callback that finishes after the
+  page is refreshed no longer errors (#4420, #4421, #4423).
+
+* Reconnecting to a session now renders the first output value that the new
+  session sends, and no longer throws
+  `the output is in an unexpected state of: 'value'` errors in the browser
+  console. Before, the client kept the old session's output state across the
+  reconnect, so outputs could keep showing the old session's results
+  (#4424, #4425).
+
+* A session whose outputs throw an unhandled error while being flushed is now
+  closed, instead of the error escaping the server loop (#4444).
+
+* A binary websocket message that has only a JSON part now passes only its
+  own arguments to the requested method, instead of two extra `NULL`/JSON
+  arguments (#4446).
+
+* `callModule()`, `moduleServer()`, `testServer()` and `session$destroy()`
+  work again with module ids that are character vectors, such as
+  `c("a", "b")`. Since 1.14.0 they failed with ``Invalid `namespace` ``. The
+  parts are joined the same way `NS()` joins them, so `c("a", "b")` becomes
+  `"a-b"` (#4447).
+
+* `dateInput()`'s `datesdisabled` now works when `format` is not the default
+  `yyyy-mm-dd`. The dates are now converted to real dates on the client, the
+  same way `min` and `max` already are, instead of being parsed by
+  bootstrap-datepicker with the display format (#3251, #4281, #4434).
+
+* `dateInput(language =)` now loads its locale with
+  `options(shiny.minified = FALSE)`, instead of falling back to English. The
+  datepicker and `sliderInput()` now follow `devmode()`'s `shiny.minified`
+  setting like the rest of shiny, so in `devmode()` a page with a
+  `dateInput()` loads every datepicker locale file (#4461).
+
+* `invalidateLater()`, `reactivePoll()` and `reactiveTimer()` work again with a
+  custom session object that has no `onDestroy()` method. Since 1.14.0 they
+  failed with `attempt to apply non-function` (#4485).
+
+* `testServer()` now removes a module's outputs and downloads when
+  `session$destroy(id)` is called (#4451).
+
+# shiny 1.14.0
+
+## New features
+
+* New `startApp()` runs a Shiny app in non-blocking mode, returning a
+  `ShinyAppHandle` object with `stop()`, `status()`, `url()`, and `result()`
+  methods. When a new app is started, any previously running non-blocking app
+  is automatically stopped. (#4349)
+
+* `session$destroy()` and `session$onDestroy()` are now available on
+  module session proxies to clean up "dangling reactivity" when dynamic
+  module UI is removed. Calling `session$destroy()` invokes all
+  registered `onDestroy()` callbacks for that scope and its descendants,
+  tearing down reactive values, expressions, and observers. A parent can
+  also destroy a child module scope by id with `session$destroy(id)`, so it
+  can tear down a module using the same id it used to insert the UI (#4372).
+
+* `downloadButton()` and `downloadLink()` gain a new `enabled` parameter. The
+  default value, `"auto"`, automatically enables the button/link when the
+  download is ready. To opt-into manual state management (e.g.,
+  `shinyjs::enable()`), set `enabled` to `FALSE` (or `TRUE`). (#4119)
+
+## Improvements
+
+* Output resize/visibility detection now uses native browser observers
+  (`ResizeObserver`, `IntersectionObserver`) instead of relying on jQuery
+  `shown`/`hidden` events and `window.resize`. This makes Shiny's client-side
+  output-info pipeline (image/plot sizing, hidden-state tracking, theme
+  reporting) work automatically in any layout — including CSS-only show/hide,
+  third-party tab components, and non-Bootstrap frameworks — without requiring
+  custom event hooks. This also introduces a `shiny:themechange` event
+  for code that needs to trigger theme clientdata refreshes after changing
+  surrounding visual theme context. (#3682)
+
+* `conditionalPanel()` no longer briefly flashes its contents on app start
+  when the condition is initially `FALSE`. (#3505)
+
+* Updated default HTTP headers for better security. Shiny now sends
+  `X-Content-Type-Options: nosniff` instead of the legacy `X-UA-Compatible`
+  header. This removes outdated Internet Explorer–specific behavior and adds a
+  modern safeguard that prevents browsers from misinterpreting file types.
+  (#4385)
+
+* Removed `InputBinding.dispose()` from the JavaScript `InputBinding` class.
+  This method was never called by Shiny's runtime, so any overrides were dead
+  code. Use `unsubscribe()` for cleanup logic instead. (#4375)
+
+## Bug fixes
+
+* Loading shiny no longer creates `.Random.seed` in the global environment as a
+  side effect. (#4382)
+
+* `need()` now gives a clearer error when called without either a `message` or
+  `label` argument, instead of the cryptic "argument \"label\" is missing, with
+  no default". (thanks @chasemc and @sundrelingam, #2509)
+
+* Clarified `varSelectInput()` documentation to explain that the input
+  returns a symbol for use with tidy evaluation, and fixed a grammatical
+  typo. (#2334)
+
 # shiny 1.13.0
 
 ## New features
 
-* Shiny now supports interactive breakpoints when used with Ark (e.g. in Positron). (#4352)
+* Shiny now supports interactive breakpoints when used with Ark (e.g. in
+  Positron). (#4352)
 
 ## Bug fixes and minor improvements
 
-* Stack traces from render functions (e.g., `renderPlot()`, `renderDataTable()`) now hide internal Shiny rendering pipeline frames, making error messages cleaner and more focused on user code. (#4358)
+* Stack traces from render functions (e.g., `renderPlot()`, `renderDataTable()`)
+  now hide internal Shiny rendering pipeline frames, making error messages
+  cleaner and more focused on user code. (#4358)
 
-* Fixed an issue with `actionLink()` that extended the link underline to whitespace around the text. (#4348)
+* Fixed an issue with `actionLink()` that extended the link underline to
+  whitespace around the text. (#4348)
 
 
 # shiny 1.12.1
@@ -811,7 +1063,7 @@ This release features plot caching, an important new tool for improving performa
 
 * Upgrade FontAwesome from 4.7.0 to 5.3.1 and made `icon` tags browsable, which means they will display in a web browser or RStudio viewer by default (#2186). Note that if your application or library depends on FontAwesome directly using custom CSS, you may need to make some or all of the changes recommended in [Upgrade from Version 4](https://docs-v5.fontawesome.com/web/setup/upgrade-from-v4). Font Awesome icons can also now be used in static R Markdown documents.
 
-* Address #174: Added `datesdisabled` and `daysofweekdisabled` as new parameters to `dateInput()`. This resolves #174 and exposes the underlying arguments of [Bootstrap Datepicker](http://bootstrap-datepicker.readthedocs.io/en/latest/options.html#datesdisabled). `datesdisabled` expects a character vector with values in `yyyy/mm/dd` format and `daysofweekdisabled` expects an integer vector with day interger ids (Sunday=0, Saturday=6). The default value for both is `NULL`, which leaves all days selectable. Thanks, @nathancday! (#2147)
+* Address #174: Added `datesdisabled` and `daysofweekdisabled` as new parameters to `dateInput()`. This resolves #174 and exposes the underlying arguments of [Bootstrap Datepicker](https://bootstrap-datepicker.readthedocs.io/en/latest/options.html). `datesdisabled` expects a character vector with values in `yyyy/mm/dd` format and `daysofweekdisabled` expects an integer vector with day interger ids (Sunday=0, Saturday=6). The default value for both is `NULL`, which leaves all days selectable. Thanks, @nathancday! (#2147)
 
 * Support for selecting variables of a data frame with the output values to be used within tidy evaluation.  Added functions: `varSelectInput`, `varSelectizeInput`, `updateVarSelectInput`, `updateVarSelectizeInput`. (#2091)
 
@@ -908,7 +1160,7 @@ This is a significant release for Shiny, with a major new feature that was nearl
 
 * Fixed #1600: URL-encoded bookmarking did not work with sliders that had dates or date-times. (#1961)
 
-* Fixed #1962: [File dragging and dropping](https://posit.co/blog/shiny-1-0-4/) broke in the presence of jQuery version 3.0 as introduced by the [rhandsontable](https://jrowen.github.io/rhandsontable/) [htmlwidget](https://www.htmlwidgets.org/). (#2005)
+* Fixed #1962: [File dragging and dropping](https://posit.co/blog/shiny-1-0-4) broke in the presence of jQuery version 3.0 as introduced by the [rhandsontable](https://jrowen.github.io/rhandsontable/) [htmlwidget](https://www.htmlwidgets.org/). (#2005)
 
 * Improved the error handling inside the `addResourcePath()` function, to give end users more informative error messages when the `directoryPath` argument cannot be normalized. This is especially useful for `runtime: shiny_prerendered` Rmd documents, like `learnr` tutorials. (#1968)
 
@@ -1809,7 +2061,7 @@ Along with the release of Shiny 0.11, we've packaged up some Bootstrap 3 themes 
 
 * Added `type` parameter to `tabsetPanel()` to enable the use of pill style tabs in addition to the standard ones.
 
-* Added `position` paramter to `tabsetPanel()` to enable positioning of tabs above, below, left, or right of tab content.
+* Added `position` parameter to `tabsetPanel()` to enable positioning of tabs above, below, left, or right of tab content.
 
 * Added `fluidPage()` and `fixedPage()` functions as well as related row and column layout functions for creating arbitrary bootstrap grid layouts.
 

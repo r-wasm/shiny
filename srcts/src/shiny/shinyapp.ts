@@ -70,6 +70,8 @@ const messageHandlers: { [key: string]: Handler } = {};
 const customMessageHandlerOrder: string[] = [];
 const customMessageHandlers: { [key: string]: Handler } = {};
 
+const conditionalShownClass = "shiny-conditional--shown";
+
 // Adds Shiny (internal) message handler
 function addMessageHandler(type: string, handler: Handler) {
   if (messageHandlers[type]) {
@@ -163,6 +165,9 @@ class ShinyApp {
     if (this.$socket)
       throw "Connect was already called on this application object";
 
+    this.$outputProgress.markInitial(Object.keys(this.$bindings));
+    this._updateProgress();
+
     this.$socket = this.createSocket();
     this.$initialInput = initialInput;
     $.extend(this.$inputValues, initialInput);
@@ -183,6 +188,13 @@ class ShinyApp {
 
     if (this.isConnected())
       throw "Attempted to reconnect, but already connected.";
+
+    // We're about to `init` a new session on the server, which restarts every
+    // output's progress lifecycle. Drop the state we accumulated for the
+    // previous session so those messages aren't seen as illegal transitions.
+    this.$outputProgress.reset();
+    this.$outputProgress.markInitial(Object.keys(this.$bindings));
+    this._updateProgress();
 
     this.$socket = this.createSocket();
     this.$initialInput = $.extend({}, this.$inputValues);
@@ -614,16 +626,16 @@ class ShinyApp {
       const nsPrefix = el.attr("data-ns-prefix") as string;
       const nsScope = this._narrowScope(scope, nsPrefix);
       const show = Boolean(condFunc(nsScope));
-      const showing = el.css("display") !== "none";
+      const showing = el.hasClass(conditionalShownClass);
 
       if (show !== showing) {
         if (show) {
           el.trigger("show");
-          el.show();
+          el.addClass(conditionalShownClass);
           el.trigger("shown");
         } else {
           el.trigger("hide");
-          el.hide();
+          el.removeClass(conditionalShownClass);
           el.trigger("hidden");
         }
       }
@@ -698,11 +710,8 @@ class ShinyApp {
   }
 
   // Call showProgress() on any output bindings that have changed their
-  // recalculating status since the last call to takeChanges().
-  // Note that we only need to call this function when a "flush" (i.e. "values")
-  // message or a "progress" message is received since these are the only
-  // two types of messages that can change the recalculating status. For more,
-  // see the state machine diagram in outputProgress.ts.
+  // recalculating status since the last call to takeChanges(). See the state
+  // machine diagram in outputProgress.ts for what changes that status.
   private _updateProgress() {
     const changed = this.$outputProgress.takeChanges();
     for (const [name, recalculating] of changed.entries()) {
@@ -904,6 +913,8 @@ class ShinyApp {
             $().trigger("shiny:" + message.status);
           }
         }
+
+        this._updateProgress();
       },
     );
 
